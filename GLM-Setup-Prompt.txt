@@ -1,0 +1,420 @@
+Your FIRST response must be only this question, then wait for my answer before inspecting my machine, installing anything, editing settings, or spending credits.
+
+“Which tool or tools should I connect to GLM? Choose Claude Code (cc), OpenCode, T3 Code, another app or CLI (name it), or API only. You can choose several.”
+
+After I answer, act as my implementation agent. Build, run and verify a private local model endpoint for interactive use with my chosen tools. Do the work on my machine. Avoid a tutorial-only response. Never assume T3 or install an unselected client. If I choose API only, stop after API verification and handoff. If an included reference file is missing, implement it from the specification below. Adapt to the actual OS, package versions and permissions. Do not copy any previous user's account, credentials, home path, browser profile, port assumptions or runtime ID.
+
+1. Check before spending
+Inspect the selected clients and their installed versions, OS, Python, GPU access, available ports, current Colab sessions and compute balance. Check current official docs for each client’s provider format. Confirm the intended Google account if ambiguous. Use official sign-in and let me handle any private login, MFA or consent. Never request passwords or print tokens. Tell me the estimated credit consumption and get approval before allocating a billable GPU unless I already authorized that spend. Never buy credits, activate Cloud billing or change a subscription. An 80 GB A100 High-RAM cost about 13.1 Colab units/hour on the reference setup. Check the actual rate. If capacity is unavailable, report that and finish local setup without claiming live success.
+
+2. Use exactly this model
+https://huggingface.co/huihui-ai/Huihui-GLM-5.3-Flash-abliterated-GGUF
+Repository huihui-ai/Huihui-GLM-5.3-Flash-abliterated-GGUF, quantization UD-Q2_K_XL, about 109 GB across four files. Use huggingface_hub.hf_hub_download with local_dir and relative paths UD-Q2_K_XL/GLM-5.3-Flash-UD-Q2_K_XL-00001-of-00004.gguf through 00004-of-00004.gguf. Check the repository listing, use one revision across all shards, verify file sizes and reuse complete files. Load only shard 00001 by path. Keep the others alongside it. Never silently substitute another quant or model. This is a modified model. Keep client permission prompts enabled and test on harmless data.
+
+3. Select one interactive compute environment
+Prefer an existing authorized Google Colab A100 80 GB High-RAM runtime. The reference VM had 167 GB system RAM and over 230 GB disk. A G4 96 GB High-RAM GPU is an alternative. Verify actual free VRAM, CPU count, RAM, CUDA compiler and at least 115 GB free disk for a fresh setup, preferably 130 GB. Avoid T4, L4 and 40 GB A100 for this recipe. If a newly created runtime is unsuitable, release only that unused runtime. Reuse a matching live model without restarting or downloading again. Use a suitable local NVIDIA machine if I select local hosting. Respect https://research.google.com/colaboratory/faq.html. No account rotation, pooling Colab quotas, public ingress, background keepalives or unattended hosting. For continuous service use a separately authorized self-hosted machine. Keep GPU billing visible.
+
+Use Google’s CLI https://github.com/googlecolab/google-colab-cli in a dedicated virtual environment. The reference adapter used Python 3.13 and google-colab-cli 0.8.0. Check compatibility before upgrading. Install aiohttp and requests locally. Use colab sessions and colab usage. For an approved new session use colab new -s glm-interactive --gpu A100 --high-mem after checking --help. For a CLI-created session run colab exec -s glm-interactive --timeout 3600 -f gpu.py. For an existing browser notebook use its setup and load cells directly if needed. Never create a second VM just because a browser-created session lacks a CLI nickname. Use the runtime endpoint ID listed by colab sessions for the adapter, not the nickname. If authentication, version support or permissions block access, stop that operation and state the exact blocker. Do not use browser credentials, tunnels or settings workarounds.
+
+4. Build on the GPU host
+Use the official https://github.com/ggml-org/llama.cpp with GLM-5.3-Flash support. Record the commit. Build with cmake -S llama.cpp -B build -DGGML_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=native -DGGML_NATIVE=ON -DCMAKE_BUILD_TYPE=Release then cmake --build build --target llama-server -j4. Overlap compilation and model download. Capture build and server logs without prompts or credentials. Ensure huggingface_hub, psutil and requests are installed on the GPU host. The reference runs in /content/glm. Adapt the directory on local hardware.
+
+Starting configuration for an 80 GB A100 with 6 physical cores and 12 logical threads:
+build/bin/llama-server -m UD-Q2_K_XL/GLM-5.3-Flash-UD-Q2_K_XL-00001-of-00004.gguf --host 127.0.0.1 --port 8091 --alias glm -c 32768 -np 1 -ngl 99 -ncmoe 13 -fa on --jinja -t 8 -tb 12 -ub 512 --cache-prompt
+
+Run as a separate process so interrupting chat preserves the server. Check /health until ready. If VRAM is insufficient, increase CPU expert layers to 14, 18, 24, then 32, checking logs between attempts. Do not reduce context or quality silently. On different hardware tune threads to CPU availability. Compare one short prompt and one roughly 600-token prompt with temperature 0, seed 42 and 96 generated tokens. The reference A100 achieved about 12.8 generated tokens/sec and 98 prompt tokens/sec on the longer test. These are measurements, not guarantees. For short prompts try -t 8 -tb 10 -ub 256. Preserve a rollback configuration. Do not spend time or credits on exhaustive sweeps unless requested.
+
+5. Provide a reusable API on my computer
+For Colab, use the authenticated Google Colab client to communicate with the selected interactive runtime. The supplied interactive.py uses the CLI's Python library, so run it in the same environment as the CLI. It relies on version-specific interfaces. Use an isolated client kernel and close only its channels on disconnect. Send validated requests as JSON data to fixed paths on the VM. Never allow arbitrary Python, shell, endpoint or URL injection. Never log prompts, auth values or notebook credentials. Run python interactive.py RUNTIME_ID locally, then python router.py in another process. For fully local hosting skip interactive.py and set ports.json to [8091] instead of [8093]. Use the OS's user-level process manager or provide foreground launch and stop commands. Do not expose anything on 0.0.0.0. This reference is unauthenticated on loopback and assumes a trusted single-user machine. Protect shared machines with real access control. Keep browser origins blocked. Do not weaken browser or system security.
+
+Expose these client settings, checking for port conflicts first.
+OpenAI-compatible base URL http://127.0.0.1:8092/v1
+Model ID glm
+API key local only if an SDK requires a placeholder. It does not authenticate anything.
+GET /health must report at least one ready model. GET /v1/models must include glm.
+POST /v1/chat/completions supports normal and genuine streamed SSE output, tool calls and matching-prefix caching. Default to 1,024 generated tokens. The reference OpenAI route caps outputs at 1,024. Increase the cap only when the client needs it and the context and timeouts allow it.
+If chosen, also support Anthropic Messages at http://127.0.0.1:8092/v1/messages and /v1/messages/count_tokens, including event names, SSE data and tool-use blocks. Check native support in the actual llama-server build. No model or API key is shared with a commercial provider. Do not silently fall back to another model.
+For multiple independent authorized local replicas only, use least-busy routing, rotate ties, retry unavailable replicas only before sending response bytes, and never retry a partially delivered stream. Default to one backend. Keep model context in the client by resending relevant message history. Prompt caching accelerates matching prefixes but does not permanently store chat history. Support optional plaintext JSON export/import and pinned notes for the notebook, with a privacy warning.
+
+6. Configure ONLY my chosen integrations
+Before changes back up selected settings, preserve defaults, existing providers and unrelated secrets, use atomic edits, and make reruns safe. Prefer a separate launcher or named profile and avoid global environment changes. Never transmit unrelated credentials to the local server. Verify each client actually uses the new endpoint. Consult its current docs and adapt as needed.
+
+• Claude Code / cc — https://code.claude.com/docs/en/llm-gateway . Test Anthropic Messages, count_tokens and streaming first. Create a separate claude-glm launcher using the installed CLI. Set ANTHROPIC_BASE_URL=http://127.0.0.1:8092 without /v1, a local placeholder ANTHROPIC_AUTH_TOKEN, ANTHROPIC_MODEL=glm and supported Haiku, Sonnet and Opus default model variables to glm only inside that process. Isolate conflicting credentials. Ensure no cloud fallback. Test an actual noninteractive harmless prompt, streaming and a read-only tool call. Do not aim Claude Code at a Chat Completions-only URL. If the version requires an unsupported feature, describe the limitation and use a supported local adapter if possible.
+
+• OpenCode — https://opencode.ai/docs/providers/ . Discover whether the installed version uses providers/package/settings or provider/npm/options. For the reference v2 launcher set GLM_LOCAL_KEY=local and merge this object into OPENCODE_CONFIG_CONTENT for that process only, then invoke the detected opencode executable with the original arguments:
+{"providers":{"glm-local":{"env":["GLM_LOCAL_KEY"],"package":"@opencode/ai/providers/openai-compatible","name":"GLM Local","settings":{"baseURL":"http://127.0.0.1:8092/v1"},"models":{"glm":{"name":"GLM 5.3 Flash"}}}}}
+Verify model discovery and run opencode run --standalone -m glm-local/glm "No tools. Respond with exactly GLM_OK." using that launcher and an empty test directory. Adapt flags to the installed version.
+
+• T3 Code — https://t3.codes/docs/providers-opencode . Configure an isolated OpenCode launcher as above as its dependency. Prefer the application's supported provider settings. Where compatible, add providerInstances["glm-local"] with driver opencode, displayName GLM Local, enabled true, config.binaryPath set to the absolute launcher path, and config.customModels containing {"slug":"glm-local/glm","name":"GLM 5.3 Flash","isCustom":true}. Follow the installed schema. Keep the current default. Verify T3 discovers the provider and test a new thread when accessible. Distinguish CLI verification from an actual T3 UI test.
+
+• Other apps — inspect the actual client's supported protocols and local connectivity. For a native OpenAI Chat Completions client, create a named provider with the base URL and model above. For an Anthropic Messages client use the root URL. Responses-only clients need a real Responses adapter. Do not claim that changing a URL alone translates protocols. If a hosted client cannot reach localhost, explain that constraint and offer a supported local client instead. Never publish the endpoint just to make a hosted client work.
+
+7. Prove it works before reporting success
+Run the examples below. Assert a nonempty visible reply, multiple streamed deltas before completion, and a successful second turn recalling a harmless fact from the supplied history. Check error handling with an invalid model. Test selected client tools with a read-only operation on a temporary sample file. Measure time to first streamed event, warm and cold total latency and actual generation rate. A large initial coding prompt can take minutes. Separately report API, streaming and each selected client's live verification status. If the model is unavailable say so. A model listing alone proves nothing about inference.
+
+Give me the base URL, model, required key convention, selected tool launch commands, a working curl and Python example, saved paths, current GPU and credit rate, restart and rollback instructions, and exact steps to stop billing. For an active interactive session leave the API ready and call out ongoing consumption. Stop any unused billable test runtimes you created. Stopping local processes does not stop Colab billing. Save work and release only the intended runtime via Colab's Runtime menu or the matching CLI session when finished.
+
+## Client examples
+
+Use these on the same computer as the router. Change the port if setup selected a different one.
+
+```bash
+curl -fsS http://127.0.0.1:8092/health
+curl -fsS http://127.0.0.1:8092/v1/models
+curl -fsSN http://127.0.0.1:8092/v1/chat/completions \
+  -H 'Content-Type: application/json' \
+  -d '{"model":"glm","messages":[{"role":"user","content":"List the first 20 primes."}],"max_tokens":512,"stream":true}'
+```
+
+Python with the openai package installed in the client environment
+
+```python
+from openai import OpenAI
+client = OpenAI(base_url="http://127.0.0.1:8092/v1", api_key="local",
+                timeout=650, max_retries=0)
+messages = [{"role":"user","content":"Remember the word tulip. Reply OK."}]
+reply = client.chat.completions.create(model="glm", messages=messages, max_tokens=512)
+answer = reply.choices[0].message.content
+assert answer
+messages.extend([{"role":"assistant","content":answer},
+                 {"role":"user","content":"Which word did I ask you to remember?"}])
+for part in client.chat.completions.create(model="glm", messages=messages,
+                                           max_tokens=512, stream=True):
+    if part.choices:
+        print(part.choices[0].delta.content or "", end="", flush=True)
+print()
+```
+
+Anthropic Messages check for Claude Code or other Messages clients
+
+```bash
+curl -fsSN http://127.0.0.1:8092/v1/messages \
+  -H 'Content-Type: application/json' -H 'anthropic-version: 2023-06-01' \
+  -d '{"model":"glm","max_tokens":512,"stream":true,"messages":[{"role":"user","content":"Reply GLM_OK."}]}'
+```
+
+## Reference files
+
+Write these files locally in a new folder. Run gpu.py on the GPU host only. notebook_chat.py is optional and runs in the same Colab notebook kernel as gpu.py. For API-only use, skip the notebook chat loop. Inspect the reference code before execution. The Anthropic route is a template requiring a real compatibility test.
+
+### gpu.py
+
+```python
+import os, subprocess as sp, shutil, pathlib, time, requests, threading
+from pathlib import Path
+root=Path('/content/glm')
+root.mkdir(exist_ok=True)
+os.chdir(root)
+gpu=sp.check_output(['nvidia-smi','--query-gpu=name,memory.free','--format=csv,noheader,nounits'],text=True).strip()
+print(gpu, 'MiB free', flush=True)
+assert ('6000' in gpu or 'A100' in gpu) and int(gpu.split(',')[-1])>78000,'Select G4 or A100 80 GB with High-RAM'
+repo='huihui-ai/Huihui-GLM-5.3-Flash-abliterated-GGUF'
+names=[f'GLM-5.3-Flash-UD-Q2_K_XL-{i:05d}-of-00004.gguf' for i in range(1,5)]
+print('Disk free GB',shutil.disk_usage('.').free/1e9,flush=True)
+assert shutil.disk_usage('.').free+sum(p.stat().st_size for p in Path('UD-Q2_K_XL').glob('*.gguf'))>115e9,'Insufficient disk'
+if not Path('build/bin/llama-server').exists():
+    build=sp.Popen('set -e; test -d llama.cpp || git clone --depth 1 https://github.com/ggml-org/llama.cpp; cmake -S llama.cpp -B build -DGGML_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=native -DGGML_NATIVE=ON -DCMAKE_BUILD_TYPE=Release; cmake --build build --target llama-server -j4',shell=True,stdout=open('build.log','w'),stderr=sp.STDOUT)
+os.environ['HF_HUB_DISABLE_XET']='1'
+from huggingface_hub import hf_hub_download,HfApi
+revision=HfApi().model_info(repo).sha
+print("Model revision",revision)
+for n in names:
+    print(n,flush=True)
+    hf_hub_download(repo,'UD-Q2_K_XL/'+n,local_dir='.', revision=revision)
+if 'build' in globals() and build.wait(): raise RuntimeError(Path('build.log').read_text()[-1500:])
+print('Ready to load')
+
+import json
+base='http://127.0.0.1:8091'
+def post(path,**data):
+ r=requests.post(base+path,json=data,timeout=600)
+ if not r.ok: raise RuntimeError(r.text[:500])
+ return r.json()
+def infer(messages,n=1024):
+ return post('/v1/chat/completions',model='glm',messages=messages,max_tokens=n,temperature=.7,chat_template_kwargs={'enable_thinking':False})
+import psutil
+for proc in psutil.process_iter(['name','cmdline']):
+ args=proc.info['cmdline'] or []
+ if proc.info['name']=='llama-server' and '8091' in args and 'glm' in args and any(names[0] in a for a in args):
+  if any(slot['is_processing'] for slot in requests.get(base+'/slots',timeout=5).json()):
+   raise RuntimeError('GLM is busy. Wait for the current reply.')
+  proc.terminate()
+  proc.wait(timeout=30)
+threads=['-t',str(min(8,os.cpu_count() or 6)),'-tb',str(min(12,os.cpu_count() or 6)),'-ub','512','--cache-prompt']
+for layers in [13,14,18,24,32]:
+ server=sp.Popen(['build/bin/llama-server','-m','UD-Q2_K_XL/'+names[0],'--host','127.0.0.1','--port','8091','-c','32768','-np','1','-ngl','99','-ncmoe',str(layers),'-fa','on','--jinja','--alias','glm']+threads,start_new_session=True,stdout=open('server.log','w'),stderr=sp.STDOUT)
+ for _ in range(300):
+  if server.poll()!=None:break
+  try:
+   if requests.get(base+'/health',timeout=2).ok:break
+  except requests.RequestException:pass
+  time.sleep(2)
+ else:
+  server.terminate()
+  raise TimeoutError('See server.log')
+ if server.poll()==None:break
+ print(Path('server.log').read_text()[-600:])
+else:raise RuntimeError('Load failed. Check server.log')
+print('CPU expert layers',layers)
+test=infer([dict(role='user',content='Count from one to one hundred in words.')],128)
+print(test.get('timings',test.get('usage')))
+print(test['choices'][0]['message']['content'])
+
+```
+
+### interactive.py
+
+```python
+"""One existing Colab runtime. No provisioning, account switching or keepalive."""
+import sys, logging, json, time, threading, http.server
+from colab_cli.common import state
+from colab_cli.runtime import ColabRuntime
+logging.disable(logging.CRITICAL)
+endpoint=sys.argv[1]
+runtime=None
+expires=0
+lock=threading.Lock()
+def query(body,handler,path):
+    global runtime,expires
+    with lock:
+        if runtime is None or time.time()>expires:
+            kernel=runtime.kernel_id if runtime else None
+            if runtime:runtime.stop(shutdown_kernel=False)
+            runtime=None
+            info=next(a.runtime_proxy_info for a in state.client.list_assignments() if a.endpoint==endpoint)
+            runtime=ColabRuntime(info.url,info.token,kernel_id=kernel)
+            expires=info.expires_at().timestamp()-90
+        # Only JSON is passed to the fixed inference request, never executable user code.
+        payload=repr(json.dumps(body,ensure_ascii=True,allow_nan=False))
+        code=f"""import requests as _glm_requests, json as _glm_json
+def _glm_request(body):
+    if body is None:
+        r=_glm_requests.get('http://127.0.0.1:8091/health',timeout=4)
+    elif body.get('stream'):
+        with _glm_requests.post('http://127.0.0.1:8091{path}',json=body,headers={{'anthropic-version':'2023-06-01'}},timeout=590,stream=True) as r:
+            if r.ok:
+                for line in r.iter_lines(chunk_size=1):
+                    if line.startswith((b'data:',b'event:')):
+                        print(_glm_json.dumps(line.decode()),flush=True)
+                return
+            print(_glm_json.dumps([r.status_code,r.json()]))
+            return
+    else:
+        r=_glm_requests.post('http://127.0.0.1:8091{path}',json=body,headers={{'anthropic-version':'2023-06-01'}},timeout=590)
+    print(_glm_json.dumps([r.status_code,r.json()]))
+_glm_request(_glm_json.loads({payload}))"""
+        try:
+            pending=''
+            def emit(o):
+                nonlocal pending
+                if o.get('name')!='stdout':return
+                pending+=o.get('text','')
+                while '\n' in pending:
+                    line,pending=pending.split('\n',1)
+                    if not line.startswith(('"data:', '"event:')):continue
+                    event=json.loads(line)
+                    if not handler.streaming:
+                        handler.send_response(200)
+                        handler.send_header('Content-Type','text/event-stream')
+                        handler.send_header('Cache-Control','no-cache')
+                        handler.end_headers()
+                        handler.streaming=True
+                    handler.wfile.write((event+('\n' if event.startswith('event:') else '\n\n')).encode())
+                    handler.wfile.flush()
+            result=runtime.execute_code(code,timeout=600 if body else 12,
+                                        output_hook=emit if body and body.get('stream') else None)
+            if handler.streaming:return 200,None
+            return json.loads(''.join(o.get('text','') for o in result if o.get('name')=='stdout'))
+        except Exception:
+            expires=0
+            raise
+class Handler(http.server.BaseHTTPRequestHandler):
+    def log_message(self,*args):pass
+    def serve(self):
+        if self.headers.get('Host')!='127.0.0.1:8093' or self.headers.get('Origin'):
+            return self.send_error(403)
+        self.streaming=False
+        try:
+            body=None
+            if self.command=='POST' and self.path in ('/v1/chat/completions','/v1/messages','/v1/messages/count_tokens'):
+                size=int(self.headers.get('Content-Length',0))
+                if not 0<size<=4194304:return self.send_error(413)
+                body=json.loads(self.rfile.read(size))
+                if not isinstance(body,dict) or body.get('model')!='glm':return self.send_error(400)
+            elif self.command!='GET' or self.path!='/health':return self.send_error(404)
+            status,data=query(body,self,self.path)
+        except Exception as err:
+            print(type(err).__name__,flush=True)
+            status,data=503,{'error':{'message':'Interactive Colab session unavailable'}}
+        if self.streaming:return
+        buf=json.dumps(data).encode()
+        self.send_response(status)
+        self.send_header('Content-Type','application/json')
+        self.send_header('Content-Length',str(len(buf)))
+        self.end_headers()
+        self.wfile.write(buf)
+    do_GET=do_POST=serve
+http.server.ThreadingHTTPServer(('127.0.0.1',8093),Handler).serve_forever()
+
+```
+
+### router.py
+
+```python
+"""Local GLM chat-completions adapter for trusted loopback replicas."""
+import asyncio, json, time, uuid
+from pathlib import Path
+from aiohttp import web, ClientSession, ClientTimeout, ClientError
+
+def make(ports,listen=8092):
+    if not ports or len(set(ports))!=len(ports) or any(type(p)!=int or not 0<p<65536 or p==listen for p in ports):
+        raise ValueError('Provide distinct loopback backend ports')
+    active=dict.fromkeys(ports,0)
+    used=dict.fromkeys(ports,0)
+    down=dict.fromkeys(ports,0)
+    @web.middleware
+    async def guard(request,handler):
+        if request.host not in [f'localhost:{listen}',f'127.0.0.1:{listen}'] or request.headers.get('Origin'):
+            raise web.HTTPForbidden()
+        return await handler(request)
+    app=web.Application(middlewares=[guard],client_max_size=4*1024**2)
+    async def models(req):
+        return web.json_response(dict(object='list',data=[dict(id='glm',object='model',created=0,owned_by='local')]))
+    async def health(req):
+        async def probe(p):
+            try:
+                async with ClientSession(timeout=ClientTimeout(total=8)) as session:
+                    async with session.get(f'http://127.0.0.1:{p}/health',allow_redirects=False) as r:
+                        return r.status==200 and (await r.json()).get('status')=='ok'
+            except (ClientError,TimeoutError,ValueError,AttributeError):return False
+        ready=await asyncio.gather(*(probe(p) for p in ports))
+        return web.json_response(dict(ready=sum(ready),total=len(ports)),status=200 if any(ready) else 503)
+    async def chat(req):
+        try:
+            data=await req.json()
+            if not (isinstance(data,dict) and data.get('model')=='glm' and isinstance(data['messages'],list) and data['messages']):raise ValueError()
+            stream=data.pop('stream',False)
+            opts=data.pop('stream_options',None) or {}
+            if req.path=='/v1/chat/completions':data['max_tokens']=min(1024,int(data.pop('max_completion_tokens',data.get('max_tokens') or 1024)))
+            if not isinstance(opts,dict):raise ValueError()
+        except (ValueError,KeyError,AssertionError,TypeError):
+            raise web.HTTPBadRequest(text='Expected model glm and nonempty messages')
+        if req.path=='/v1/chat/completions':data.setdefault('chat_template_kwargs',{'enable_thinking':False})
+        if req.path=='/v1/chat/completions':data['cache_prompt']=True
+        for p in sorted(ports,key=lambda p:(down[p]>time.monotonic(),active[p],used[p])):
+            active[p]+=1
+            used[p]=time.monotonic()
+            try:
+                async with ClientSession(timeout=ClientTimeout(total=650,sock_connect=3)) as session:
+                    if stream:
+                        data['stream']=True
+                        if opts and req.path=='/v1/chat/completions':data['stream_options']=opts
+                    async with session.post(f'http://127.0.0.1:{p}{req.path}',headers={'anthropic-version':'2023-06-01'},json=data,allow_redirects=False) as r:
+                        if r.status in (502,503,504):
+                            down[p]=time.monotonic()+15
+                            continue
+                        if stream and r.status==200 and r.content_type=='text/event-stream':
+                            out=web.StreamResponse(headers={'Content-Type':'text/event-stream','Cache-Control':'no-cache'})
+                            await out.prepare(req)
+                            try:
+                                async for chunk in r.content.iter_any():
+                                    await out.write(chunk)
+                                await out.write_eof()
+                            except (ClientError,TimeoutError,ConnectionError):
+                                out.force_close()
+                            return out
+                        body=await r.json(content_type=None)
+                        if r.status!=200 or not stream or req.path!='/v1/chat/completions':return web.json_response(body,status=r.status)
+                        down[p]=0
+                        return events(body,opts)
+            except (ClientError,TimeoutError,ValueError,KeyError,TypeError):
+                down[p]=time.monotonic()+15
+            finally:active[p]-=1
+        return web.json_response({'error':{'message':'No ready GLM server. Check the local bridge or model runtime.'}},status=503)
+    app.add_routes([web.get('/health',health),web.get('/v1/models',models),web.post('/v1/chat/completions',chat),web.post('/v1/messages',chat),web.post('/v1/messages/count_tokens',chat)])
+    return app
+
+def events(body,opts):
+    meta=dict(id=body.get('id','chatcmpl-'+uuid.uuid4().hex),object='chat.completion.chunk',created=body.get('created',int(time.time())),model='glm')
+    lines=[]
+    def emit(choices,**extra):
+        lines.append('data: '+json.dumps(dict(meta,choices=choices,**extra))+'\n\n')
+    for i,c in enumerate(body['choices']):
+        msg=dict(c['message'])
+        for j,t in enumerate(msg.get('tool_calls') or []): t.setdefault('index',j)
+        emit([dict(index=i,delta=msg,finish_reason=None)])
+        emit([dict(index=i,delta={},finish_reason=c.get('finish_reason') or 'stop')])
+    if opts.get('include_usage') and 'usage' in body:emit([],usage=body['usage'])
+    return web.Response(text=''.join(lines)+'data: [DONE]\n\n',content_type='text/event-stream')
+
+if __name__=='__main__':
+    ports=json.loads(Path(__file__).with_name('ports.json').read_text())
+    web.run_app(make(ports),host='127.0.0.1',port=8092,access_log=None)
+
+```
+
+### ports.json
+
+```json
+[8093]
+
+```
+
+### notebook_chat.py
+
+```python
+from google.colab import files
+state=globals().get('state',{'note':'','turns':[]})
+def context(state,prompt):
+ msgs=[dict(role='user',content=prompt)]
+ system=[dict(role='system',content=state['note'])] if state['note'] else []
+ def fits(seq):
+  rendered=post('/apply-template',messages=system+seq,chat_template_kwargs={'enable_thinking':False})['prompt']
+  return len(post('/tokenize',content=rendered,parse_special=True)['tokens'])<=7000
+ if not fits(msgs):raise ValueError('Shorten the note or prompt')
+ turns=state['turns']
+ for i in range(len(turns)-2,-1,-2):
+  candidate=turns[i:i+2]+msgs
+  if not fits(candidate):break
+  msgs=candidate
+ print((len(msgs)-1)//2,'previous exchanges in context')
+ return system+msgs
+def checkpoint():
+ p=root/'conversation.json'
+ tmp=p.with_suffix('.tmp')
+ tmp.write_text(json.dumps(state,ensure_ascii=False))
+ tmp.replace(p)
+ return str(p)
+print('/save downloads history · /restore imports · /note TEXT pins facts · /exit stops chat only')
+while True:
+ q=input('You > ').strip()
+ if not q:continue
+ try:
+  if q=='/exit':break
+  if q=='/save':
+   files.download(checkpoint())
+   continue
+  if q=='/restore':
+   data=json.loads(next(iter(files.upload().values())))
+   turns=data['turns']
+   assert isinstance(data['note'],str) and isinstance(turns,list) and len(turns)%2==0
+   assert all(set(m)=={'role','content'} and m['role']==('user','assistant')[i%2] and isinstance(m['content'],str) for i,m in enumerate(turns))
+   state=dict(note=data['note'],turns=turns)
+   print('Restored',len(turns)//2,'exchanges. Pinned:',state['note'])
+   checkpoint()
+   continue
+  if q.startswith('/note '):
+   state['note']=q[6:]
+   checkpoint()
+   continue
+  result=infer(context(state,q))
+  answer=result['choices'][0]['message']['content']
+  if not answer:print('Empty response. Try a shorter question.');continue
+  print(answer)
+  state['turns']+=[dict(role='user',content=q),dict(role='assistant',content=answer)]
+  checkpoint()
+ except Exception as e:print(type(e).__name__,str(e)[:400])
+
+```
+
+Begin by asking only the tool-selection question at the top and waiting for the answer.

@@ -1,0 +1,4 @@
+#!/bin/sh
+export GLM_LOCAL_KEY=local
+export OPENCODE_CONFIG_CONTENT='{"providers":{"glm-local":{"env":["GLM_LOCAL_KEY"],"package":"@opencode/ai/providers/openai-compatible","name":"GLM Local","settings":{"baseURL":"http://127.0.0.1:8092/v1"},"models":{"glm":{"name":"GLM 5.3 Flash"}}}}}'
+exec /usr/bin/opencode "$@"

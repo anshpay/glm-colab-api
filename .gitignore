@@ -1,0 +1,14 @@
+.venv/
+.env*
+__pycache__/
+*.pyc
+*.log
+*.gguf
+*.key
+*.pem
+conversation*.json
+*.sqlite*
+.ipynb_checkpoints/
+.ruff_cache/
+build/
+llama.cpp/
